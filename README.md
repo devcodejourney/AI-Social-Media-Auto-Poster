@@ -2,10 +2,10 @@
 
 ![Node.js](https://img.shields.io/badge/Node.js-%3E%3D18-339933?logo=node.js&logoColor=white)
 ![ES Modules](https://img.shields.io/badge/Module-ESM-F7DF1E?logo=javascript&logoColor=black)
-![Gemini](https://img.shields.io/badge/Google-Gemini%20AI-4285F4?logo=google&logoColor=white)
+![Gemini](https://img.shields.io/badge/AI-Gemini%20%7C%20GPT%20%7C%20Claude-4285F4)
 ![License](https://img.shields.io/badge/License-MIT-yellow.svg)
 
-A Node.js service that uses **Google Gemini** to generate social media posts and publishes them to **X (Twitter)** and **Facebook** on a schedule.
+A Node.js service that uses **Google Gemini**, **OpenAI (GPT)**, or **Anthropic (Claude)** to generate social media posts and publishes them to **X (Twitter)** and **Facebook** on a schedule.
 
 ---
 
@@ -37,7 +37,7 @@ A Node.js service that uses **Google Gemini** to generate social media posts and
 git clone https://github.com/devcodejourney/AI-Social-Media-Auto-Poster.git
 cd AI-Social-Media-Auto-Poster
 npm install
-cp .env.example .env        # then add your GOOGLE_API_KEY
+cp .env.example .env        # then add at least one AI API key (Gemini, OpenAI, or Claude)
 ```
 
 Set `DRY_RUN=true` in `.env` for a safe first run, then:
@@ -57,7 +57,8 @@ Generated posts will be printed in the console — nothing is published.
 
 | Feature | Details |
 | --- | --- |
-| AI content | Google Gemini (default `gemini-2.5-flash`, configurable) |
+| AI content | Google Gemini (`gemini-2.5-flash`), OpenAI GPT (`gpt-4o-mini`), and Anthropic Claude (`claude-sonnet-4-5`) |
+| Automatic fallback | Set `AI_PROVIDER=claude,openai,gemini` to fall back to the next provider if one fails |
 | Platforms | X (Twitter), Facebook — LinkedIn in progress |
 | Platform-specific prompts | Short post for X (truncated to 280 chars), longer post for Facebook |
 | Retry | Up to 3 attempts with backoff (2s → 4s); no retry on `400/401/403/404` |
@@ -78,7 +79,7 @@ Generated posts will be printed in the console — nothing is published.
 
 | Package | Purpose |
 | --- | --- |
-| [`@google/generative-ai`](https://www.npmjs.com/package/@google/generative-ai) | Gemini content generation |
+| [`@google/generative-ai`](https://www.npmjs.com/package/@google/generative-ai) | Gemini content generation (OpenAI & Claude use native `fetch`) |
 | [`twitter-api-v2`](https://www.npmjs.com/package/twitter-api-v2) | Posting to X (OAuth 1.0a user context) |
 | [`axios`](https://www.npmjs.com/package/axios) | Facebook Graph API requests |
 | [`toad-scheduler`](https://www.npmjs.com/package/toad-scheduler) | Interval-based job scheduling |
@@ -107,8 +108,13 @@ Copy `.env.example` to `.env` and fill in the values.
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
-| `GOOGLE_API_KEY` | ✅ | — | Gemini API key. App exits if missing |
+| `AI_PROVIDER` | | All with keys (`gemini,openai,claude`) | Comma-separated priority order: `gemini`, `openai`, `claude` |
+| `GOOGLE_API_KEY` | Any 1 AI key | — | Google Gemini API key |
 | `GEMINI_MODEL` | | `gemini-2.5-flash` | Gemini model name |
+| `OPENAI_API_KEY` | Any 1 AI key | — | OpenAI (GPT) API key |
+| `OPENAI_MODEL` | | `gpt-4o-mini` | OpenAI model name |
+| `ANTHROPIC_API_KEY` | Any 1 AI key | — | Anthropic (Claude) API key |
+| `CLAUDE_MODEL` | | `claude-sonnet-4-5` | Claude model name |
 | `PORT` | | `3000` | HTTP server port |
 | `POST_INTERVAL_HOURS` | | `5` | Hours between runs (must be > 0, decimals allowed) |
 | `POST_TOPICS` | | Built-in list in `utils.js` | Comma-separated topics |
@@ -164,10 +170,12 @@ flowchart TD
 ```
 AI-Social-Media-Auto-Poster/
 ├── configs/
+│   ├── aiProviders.js      # Gemini, OpenAI (GPT), and Claude providers + fallback loader
 │   ├── facebookConfig.js   # Facebook Graph API (v19.0) posting
 │   ├── twitterConfig.js    # X API v2 posting
 │   └── linkedInConfig.js   # LinkedIn — work in progress, not wired up
 ├── test/
+│   ├── aiProviders.test.js # Unit tests for AI providers
 │   └── utils.test.js       # Unit tests for utils.js
 ├── index.js                # Entry point: server, scheduler, prompts, Gemini
 ├── utils.js                # Topics + text helpers
@@ -325,6 +333,8 @@ Returns `200` with plain text: `AI Social Media Auto-Poster is running`.
 ## 🔑 Getting API Keys
 
 - **Google Gemini** — [aistudio.google.com](https://aistudio.google.com)
+- **OpenAI (GPT)** — [platform.openai.com/api-keys](https://platform.openai.com/api-keys)
+- **Anthropic (Claude)** — [console.anthropic.com](https://console.anthropic.com/)
 - **X (formerly Twitter)** — [developer.x.com](https://developer.x.com/en) — app needs **Read and Write** permission
 - **Facebook** — [developers.facebook.com/docs](https://developers.facebook.com/docs/) — use a **Page** access token with posting permission
 

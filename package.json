@@ -2,7 +2,7 @@
   "name": "ai-social-media-auto-poster",
   "type": "module",
   "version": "0.0.1",
-  "description": "An automated social media posting system using Google's Gemini AI",
+  "description": "An automated social media posting system using Google Gemini, OpenAI GPT, and Anthropic Claude",
   "main": "index.js",
   "engines": {
     "node": ">=18"

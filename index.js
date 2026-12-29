@@ -7,7 +7,7 @@ import http from "http";
 import { ToadScheduler, SimpleIntervalJob, AsyncTask } from "toad-scheduler";
 import chalk from "chalk";
 
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { loadProviders } from "./configs/aiProviders.js";
 import {
   handlePostContentToTwitter,
   isTwitterConfigured,
@@ -24,9 +24,7 @@ import {
 } from "./utils.js";
 
 const PORT = process.env.PORT || 3000;
-const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 const POST_INTERVAL_HOURS = parsePositiveNumber(process.env.POST_INTERVAL_HOURS, 5);
-const GEMINI_TIMEOUT_MS = 30000;
 const TWITTER_MAX_LENGTH = 280;
 const DRY_RUN = process.env.DRY_RUN === "true";
 const MAX_RETRIES = 3;
@@ -36,16 +34,17 @@ const status = { startedAt: new Date().toISOString(), lastRun: null, lastResults
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-if (!process.env.GOOGLE_API_KEY) {
-  console.error(chalk.bgRed.bold("GOOGLE_API_KEY is missing in .env"));
+// load AI providers (Gemini / OpenAI / Claude) in priority order
+const { providers: aiProviders, errors: aiErrors } = loadProviders();
+aiErrors.forEach((e) => console.error(chalk.red(e)));
+if (aiProviders.length === 0) {
+  console.error(
+    chalk.bgRed.bold("No AI provider configured. Add GOOGLE_API_KEY, OPENAI_API_KEY or ANTHROPIC_API_KEY to .env")
+  );
   process.exit(1);
 }
-
-// create an instance of google AI with your Google Api Key
-const genAI = new GoogleGenerativeAI(process.env.GOOGLE_API_KEY);
-const model = genAI.getGenerativeModel(
-  { model: GEMINI_MODEL },
-  { timeout: GEMINI_TIMEOUT_MS }
+console.log(
+  chalk.cyan(`AI providers (in order): ${aiProviders.map((p) => `${p.label} [${p.model}]`).join(" -> ")}`)
 );
 
 // platform specific prompts
@@ -75,22 +74,38 @@ const buildFacebookPrompt = (topic) => `Write an engaging Facebook post about ${
 
     Return only the post text.`;
 
-// generate content with retry (exponential backoff: 2s, 4s)
-const generateContent = async (prompt) => {
+// generate with one provider, retrying temporary errors (backoff: 2s, 4s)
+const generateWithRetry = async (provider, prompt) => {
   for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
     try {
-      const result = await model.generateContent(prompt);
-      const text = removeSpecialCharacters(result.response.text()).trim();
-      if (!text) throw new Error("Gemini returned empty content");
+      const text = removeSpecialCharacters(await provider.generate(prompt)).trim();
+      if (!text) throw new Error(`[${provider.name}] returned empty content`);
       return text;
     } catch (error) {
-      // no point retrying client errors like invalid API key (400/401/403/404)
-      const isClientError = /\[(400|401|403|404) /.test(error.message);
+      // no point retrying client errors like invalid API key / wrong model (400/401/403/404)
+      const isClientError = [400, 401, 403, 404].includes(error.status);
       if (attempt === MAX_RETRIES || isClientError) throw error;
-      console.log(chalk.yellow(`Gemini attempt ${attempt} failed: ${error.message}. Retrying...`));
+      console.log(chalk.yellow(`${provider.label} attempt ${attempt} failed: ${error.message}. Retrying...`));
       await sleep(2000 * 2 ** (attempt - 1));
     }
   }
+};
+
+// try each provider in order, fall back to the next one on failure
+const generateContent = async (prompt) => {
+  const failures = [];
+  for (const provider of aiProviders) {
+    try {
+      const text = await generateWithRetry(provider, prompt);
+      return { text, provider: provider.name };
+    } catch (error) {
+      failures.push(error.message);
+      if (aiProviders.length > 1) {
+        console.log(chalk.yellow(`${provider.label} failed, trying next provider...`));
+      }
+    }
+  }
+  throw new Error(`All AI providers failed: ${failures.join(" | ")}`);
 };
 
 // only platforms with credentials are used
@@ -131,12 +146,14 @@ const task = new AsyncTask(
     // generate + post per platform, one failure does not stop the others
     const results = await Promise.allSettled(
       platforms.map(async (p) => {
-        const content = p.format(await generateContent(p.buildPrompt(topic)));
+        const { text, provider } = await generateContent(p.buildPrompt(topic));
+        const content = p.format(text);
         if (DRY_RUN) {
-          console.log(chalk.magenta(`[DRY RUN] ${p.name}:\n${content}\n`));
-          return;
+          console.log(chalk.magenta(`[DRY RUN] ${p.name} (via ${provider}):\n${content}\n`));
+          return { provider };
         }
-        return p.post(content);
+        await p.post(content);
+        return { provider };
       })
     );
 
@@ -144,7 +161,9 @@ const task = new AsyncTask(
     status.lastResults = {};
     platforms.forEach((p, i) => {
       const ok = results[i].status === "fulfilled";
-      status.lastResults[p.name] = ok ? "success" : `failed: ${results[i].reason?.message || "unknown"}`;
+      status.lastResults[p.name] = ok
+        ? `success (via ${results[i].value.provider})`
+        : `failed: ${results[i].reason?.message || "unknown"}`;
       console.log(`${p.name}: ${ok ? chalk.green("success") : chalk.red("failed")}`);
     });
   },
@@ -173,6 +192,7 @@ const server = http.createServer((req, res) => {
       JSON.stringify({
         status: "ok",
         dryRun: DRY_RUN,
+        aiProviders: aiProviders.map((p) => `${p.name}:${p.model}`),
         platforms: platforms.map((p) => p.name),
         intervalHours: POST_INTERVAL_HOURS,
         ...status,
