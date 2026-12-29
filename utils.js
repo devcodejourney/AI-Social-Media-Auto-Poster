@@ -36,12 +36,31 @@ const defaultTopics = [
   "Cloud computing",
 ];
 
-const postTopics = process.env.POST_TOPICS
-  ? process.env.POST_TOPICS.split(",").map((t) => t.trim()).filter(Boolean)
-  : defaultTopics;
+const envTopics = (process.env.POST_TOPICS || "")
+  .split(",")
+  .map((t) => t.trim())
+  .filter(Boolean);
+
+// fallback to defaults if POST_TOPICS is missing or empty
+const postTopics = envTopics.length > 0 ? envTopics : defaultTopics;
 
 function getRandomNumber(num) {
   return Math.floor(Math.random() * num);
+}
+
+// pick a random topic, avoiding the previous one when possible
+let lastTopic = null;
+function pickTopic(topics = postTopics) {
+  if (topics.length === 0) throw new Error("No topics available");
+  const choices = topics.length > 1 ? topics.filter((t) => t !== lastTopic) : topics;
+  lastTopic = choices[getRandomNumber(choices.length)];
+  return lastTopic;
+}
+
+// parse a positive number from env, fallback if missing/invalid/<= 0
+function parsePositiveNumber(value, fallback) {
+  const num = Number(value);
+  return Number.isFinite(num) && num > 0 ? num : fallback;
 }
 
 export {
@@ -49,6 +68,8 @@ export {
   generateNonce,
   postTopics,
   getRandomNumber,
+  pickTopic,
+  parsePositiveNumber,
   removeSpecialCharacters,
   truncateText,
 };

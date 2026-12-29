@@ -17,7 +17,7 @@ const handlePostContentToFacebook = async (contentToPost) => {
     const response = await axios.post(
       `https://graph.facebook.com/v19.0/${page_id}/feed`,
       { message: contentToPost },
-      { params: { access_token: accessToken } }
+      { params: { access_token: accessToken }, timeout: 15000 }
     );
     console.log(
       `${chalk.bgBlue.bold("Posted successfully to facebook:")}`,

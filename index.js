@@ -1,6 +1,5 @@
-// access environmental variables
-import dotenv from "dotenv";
-dotenv.config();
+// load environmental variables first (must be the first import)
+import "dotenv/config";
 
 import http from "http";
 
@@ -18,15 +17,16 @@ import {
   isFacebookConfigured,
 } from "./configs/facebookConfig.js";
 import {
-  getRandomNumber,
-  postTopics,
+  pickTopic,
+  parsePositiveNumber,
   removeSpecialCharacters,
   truncateText,
 } from "./utils.js";
 
 const PORT = process.env.PORT || 3000;
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
-const POST_INTERVAL_HOURS = Number(process.env.POST_INTERVAL_HOURS) || 5;
+const POST_INTERVAL_HOURS = parsePositiveNumber(process.env.POST_INTERVAL_HOURS, 5);
+const GEMINI_TIMEOUT_MS = 30000;
 const TWITTER_MAX_LENGTH = 280;
 const DRY_RUN = process.env.DRY_RUN === "true";
 const MAX_RETRIES = 3;
@@ -43,7 +43,10 @@ if (!process.env.GOOGLE_API_KEY) {
 
 // create an instance of google AI with your Google Api Key
 const genAI = new GoogleGenerativeAI(process.env.GOOGLE_API_KEY);
-const model = genAI.getGenerativeModel({ model: GEMINI_MODEL });
+const model = genAI.getGenerativeModel(
+  { model: GEMINI_MODEL },
+  { timeout: GEMINI_TIMEOUT_MS }
+);
 
 // platform specific prompts
 const buildTwitterPrompt = (topic) => `Write a Twitter-style post about ${topic} that captures attention in the first few words. The post should:
@@ -122,7 +125,7 @@ const scheduler = new ToadScheduler();
 const task = new AsyncTask(
   "auto post task",
   async () => {
-    const topic = postTopics[getRandomNumber(postTopics.length)];
+    const topic = pickTopic();
     console.log(chalk.cyan(`Generating posts about: ${topic}`));
 
     // generate + post per platform, one failure does not stop the others
@@ -153,7 +156,8 @@ const task = new AsyncTask(
 // posting interval can be changed via POST_INTERVAL_HOURS in .env
 const job = new SimpleIntervalJob(
   { hours: POST_INTERVAL_HOURS, runImmediately: true },
-  task
+  task,
+  { preventOverrun: true }
 );
 
 // start up the job
