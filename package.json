@@ -4,6 +4,9 @@
   "version": "0.0.1",
   "description": "An automated social media posting system using Google's Gemini AI",
   "main": "index.js",
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "start": "node index.js",
     "dev": "nodemon index.js",

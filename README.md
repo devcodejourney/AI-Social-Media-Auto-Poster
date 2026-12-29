@@ -8,7 +8,10 @@ An automated social media posting system that uses Google's Gemini AI to generat
 - 📱 Multi-platform posting support (Twitter/X, Facebook)
 - ✍️ Platform-specific prompts (short posts for X, longer posts for Facebook)
 - ⏰ Configurable posting schedule and topics via `.env`
-- 🔄 Error handling with per-platform success/failure logging
+- 🔄 Automatic retry (3 attempts) for AI generation, with per-platform success/failure logging
+- 🧪 `DRY_RUN` mode to preview posts without publishing
+- ✅ Platforms without credentials are skipped automatically
+- 💓 `/health` endpoint showing last run status
 
 ## Prerequisites
 
@@ -69,6 +72,10 @@ The application will:
 2. Post immediately, then every `POST_INTERVAL_HOURS` (default: 5 hours)
 3. Generate AI content based on topics
 4. Automatically post to configured social media platforms
+
+Check status at `http://localhost:3000/health`.
+
+> Tip: set `DRY_RUN=true` in `.env` to test safely — posts are printed in the console instead of published.
 
 ## Configuration
 
